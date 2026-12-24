@@ -8,6 +8,7 @@
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>♨️</text></svg>" />
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="i18n.js"></script>
     <style>
       :root {
         --bg: #0b1114;
@@ -36,6 +37,10 @@
       }
       .brand { font-weight: 800; font-size: 17px; color: var(--txt); text-decoration: none; }
       .brand small { display: block; font-size: 11px; font-weight: 600; color: var(--accent); margin-top: 1px; }
+      .lang { display: inline-flex; flex: none; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+      .lang button { border: 0; background: var(--bg); color: var(--mut); padding: 5px 11px; font-size: 12px; font-weight: 700; }
+      .lang button[aria-pressed="true"] { background: var(--accent); color: #0b1114; }
+      .lang button:focus-visible { outline: 2px solid var(--txt); outline-offset: -3px; }
       .yu { margin-top: 4px; display: grid; grid-template-columns: auto 1fr; gap: 1px 8px; }
       .yu dt { color: var(--mut); }
       .yu dd { margin: 0; color: var(--txt); }
@@ -173,7 +178,7 @@
         .rule { margin-left: auto; flex: none; }
         .ruletxt { display: none; }
         .rule .more { position: absolute; left: 12px; right: 12px; z-index: 1400; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
-        .search { flex: 1 1 110px; min-width: 0; width: auto; max-width: 160px; }
+        .search { flex: 1 1 110px; min-width: 0; width: auto; }
         .chips { width: 100%; min-width: 0; margin-left: 0; display: grid; grid-template-columns: 1fr; gap: 6px; }
         .grp { display: grid; grid-template-columns: 54px repeat(3, 1fr); gap: 6px; }
         .grp:last-child { grid-template-columns: 54px repeat(2, 1fr) 1fr; }
@@ -189,31 +194,29 @@
   </head>
   <body>
     <div class="topbar">
-      <a class="brand" href="./" title="最初の画面に戻る">♨️ かけ流し日帰りマップ<small>源泉かけ流しの日帰り温泉を、塩素の有無まで調べた地図</small></a>
-      <div class="rule">
-        <span class="ruletxt">ピンの色＝塩素、四角いピン＝サウナあり。加水・加温は可。</span>
-        <details><summary>基準</summary><span class="more">
-          循環ろ過の浴槽が1つでもある施設は入れていません（加水・加温はしていても入れています）。塩素は「なし（公式）」が公式サイト・浴室の掲示・純温泉協会の認定、「なし（口コミ）」が口コミやブログの記述で、「不明」は根拠が見つからないか割れているものです。「塩素」は浴槽の湯に塩素などの消毒剤を入れているかで、湯を抜いた浴槽を清掃のときに消毒するのは含めません。浴室の掲示（温泉法の利用状況表示）の「消毒 有」は湯の消毒を指すので「あり」にしています。
-          どの施設にも、何で確かめたかの根拠リンクと確認日を付けています。
-          この分類は独自の基準によるもので、公的な認定ではありません。効能や安全を保証するものでもありません。
-          情報は確認日時点のもので、変わっていることがあります。行く前に施設に確かめてください。<span id="updated"></span>
-        </span></details>
+      <a class="brand" id="brand" href="./">♨️ <span data-t="title"></span><small data-t="tagline"></small></a>
+      <div class="lang" id="lang" role="group" aria-label="言語 / Language">
+        <button data-lang="ja" lang="ja">日本語</button><button data-lang="en" lang="en">English</button>
       </div>
-      <input class="search" id="search" type="search" placeholder="名前・地名で絞る">
+      <div class="rule">
+        <span class="ruletxt" data-t="ruleShort"></span>
+        <details><summary data-t="ruleSummary"></summary><span class="more"><span data-t="ruleMore"></span><span id="updated"></span></span></details>
+      </div>
+      <input class="search" id="search" type="search">
       <div class="chips" id="chips">
         <span id="chipset" style="display: contents"></span>
       </div>
     </div>
     <div class="tabs" id="tabs">
-      <button class="on" data-view="map">地図</button>
-      <button data-view="list">一覧</button>
+      <button class="on" data-view="map" data-t="tabMap"></button>
+      <button data-view="list" data-t="tabList"></button>
     </div>
     <div class="main">
       <div id="map"></div>
       <div class="picker" id="picker" hidden>
         <div class="box">
-          <h2 id="picktitle">どのあたりの温泉を見ますか？</h2>
-          <p id="picknote">選んだところを地図いっぱいに表示します。あとから地図の右下のボタンでいつでも切り替えられます。</p>
+          <h2 id="picktitle"></h2>
+          <p data-t="pickNote"></p>
           <div class="grid" id="pickgrid"></div>
         </div>
       </div>
@@ -221,14 +224,18 @@
       <div class="side" id="side"></div>
     </div>
     <script>
+      // 言語は ?lang= → 前に選んだもの → 日本語 の順に決める
+      const readLang = () => { try { return localStorage.getItem("lang"); } catch { return null; } };
+      let lang = [new URLSearchParams(location.search).get("lang"), readLang()].find((l) => Object.hasOwn(UI, l ?? "")) || "ja";
+      let ui = UI[lang];
       const CL = [
-        { key: "none", label: "塩素なし", color: "var(--none)" },
-        { key: "unknown", label: "塩素不明", color: "var(--unknown)" },
-        { key: "yes", label: "塩素あり", color: "var(--yes)" },
+        { key: "none", color: "var(--none)" },
+        { key: "unknown", color: "var(--unknown)" },
+        { key: "yes", color: "var(--yes)" },
       ];
       const SA = [
-        { key: "あり", label: "サウナあり" },
-        { key: "なし", label: "サウナなし" },
+        { key: "あり" },
+        { key: "なし" },
       ];
       // 一覧で同じ並びのときは北から順に（都道府県コード順）
       const PREFS = ["北海道", "青森", "岩手", "宮城", "秋田", "山形", "福島", "茨城", "栃木", "群馬", "埼玉", "千葉", "東京", "神奈川",
@@ -245,6 +252,7 @@
       let hits = [];
       let markers = new Map();
       let selected = null;
+      let popup = null;
       // 入口で選ぶ地方。?area=kyushu のように URL に残す（昔の ?area=kumamoto は熊本だけに寄せる）
       const REGIONS = [
         // box は離島で引きすぎないよう、本土を中心にした表示範囲 [[南, 西], [北, 東]]
@@ -298,6 +306,28 @@
       }).addTo(map);
 
       const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+      const placeName = (p) => (lang === "en" && PREF_EN[p]) || p;
+      const jaSpan = (s) => (lang === "ja" ? esc(s) : '<span lang="ja">' + esc(s) + "</span>");
+      // data.json の値を画面の言語で出す。max は日本語での長さの上限（英語は伸びるので倍まで）
+      const val = (s, max = Infinity) => {
+        const en = lang === "en" ? trData(s) : null;
+        return en ? esc(en.slice(0, max * 2)) : jaSpan(String(s).slice(0, max));
+      };
+      const row1 = (label, v, max) => (v ? label + ": " + val(v, max) + "<br>" : "");
+      // 英訳できない長い文は、カードには出さず詳細に原文で置く
+      const hidesJa = (s) => lang === "en" && Boolean(s) && !trData(s);
+      const br = (html) => html.replace(/\n/g, "<br>");
+      const caveatHtml = (r) => (r.caveats ? '<div class="caveat">' + (hidesJa(r.caveats) ? esc(ui.jaHint) : br(val(r.caveats))) + "</div>" : "");
+      const jaNotesHtml = (r) => {
+        const notes = [r.kakenagashi, r.caveats].filter(hidesJa);
+        return notes.length ? "<h4>" + ui.jaNotes + "</h4>" + notes.map((s) => br(jaSpan(s))).join("<br>") : "";
+      };
+      const kakeHtml = (r) => (hidesJa(r.kakenagashi) ? "" : row1(ui.kakenagashi, r.kakenagashi));
+      const headHtml = (r) =>
+        "<h3>" + jaSpan(r.name) +
+          ' <span class="tag ' + clOf(r) + '">' + esc(ui.clTag[r.chlorine]) + "</span>" +
+          (sauna(r) ? ' <span class="tag sauna">' + ui.saunaTag + "</span>" : "") +
+        "</h3>";
       const md = (s) => esc(s).replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
       const mdList = (s) => {
         const lines = String(s ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
@@ -309,12 +339,12 @@
       const mobile = () => window.matchMedia("(max-width: 760px)").matches;
       const route = (r) => "https://www.google.com/maps/dir/?api=1&destination=" + r.lat + "," + r.lng;
       const yuHtml = (r) => {
-        const row = (k, v) => "<dt>" + k + "</dt>" + (v ? "<dd>" + esc(v) + "</dd>" : '<dd class="na">未確認</dd>');
-        return '<dl class="yu">' + row("循環", /確認はしていない|未確認/.test(r.kakenagashi ?? "") ? "" : "なし（全浴槽かけ流し）") + row("加水・加温", r.kasuiKaon) + row("塩素", r.chlorine === "不明" ? "" : r.chlorine) + "</dl>";
+        const row = (k, v) => "<dt>" + k + "</dt>" + (v ? "<dd>" + v + "</dd>" : '<dd class="na">' + ui.unconfirmed + "</dd>");
+        return '<dl class="yu">' + row(ui.recirc, /確認はしていない|未確認/.test(r.kakenagashi ?? "") ? "" : ui.recircNone) + row(ui.kasui, r.kasuiKaon && val(r.kasuiKaon)) + row(ui.chlorine, r.chlorine === "不明" ? "" : val(r.chlorine)) + "</dl>";
       };
       const srcHtml = (r) => {
         const n = String(r.evidence ?? "").split("\n").filter((l) => l.trim()).length;
-        return n ? '<div class="src">根拠 ' + n + " 件" + (r.checkedAt ? "・" + esc(r.checkedAt) + " 確認" : "") + "</div>" : "";
+        return n ? '<div class="src">' + esc(ui.evidenceN(n, r.checkedAt)) + "</div>" : "";
       };
 
       // 範囲の判定は呼び出しごとに bounds を1回だけ取る
@@ -326,11 +356,11 @@
         const cnt = (f) => inView.filter(f).length;
         // 見出しで「何の区分か」と「ピンのどこで見分けるか」を示す。ボタンは押すとその区分を出す／隠す
         chipset.innerHTML =
-          '<span class="grp"><span class="glbl">塩素<small>ピンの色</small></span>' +
-          CL.map((t) => '<button class="chip' + (shownCl.has(t.key) ? " on" : "") + '" data-cl="' + t.key + '"><i class="dot" style="background:' + t.color + '"></i>' + t.label.replace("塩素", "") + "<b>" + cnt((r) => clOf(r) === t.key) + "</b></button>").join("") +
+          '<span class="grp"><span class="glbl">' + ui.chlorine + "<small>" + ui.pinColor + '</small></span>' +
+          CL.map((t) => '<button class="chip' + (shownCl.has(t.key) ? " on" : "") + '" data-cl="' + t.key + '"><i class="dot" style="background:' + t.color + '"></i>' + ui.cl[t.key] + "<b>" + cnt((r) => clOf(r) === t.key) + "</b></button>").join("") +
           "</span>" +
-          '<span class="grp"><span class="glbl">サウナ<small>四角いピン</small></span>' +
-          SA.map((t) => '<button class="chip' + (shownSa.has(t.key) ? " on" : "") + '" data-sa="' + t.key + '">' + (t.key === "あり" ? '<i class="sq">S</i>' : '<i class="dot" style="background:var(--mut)"></i>') + t.label.replace("サウナ", "") + "<b>" + cnt((r) => r.hasSauna === t.key) + "</b></button>").join("") +
+          '<span class="grp"><span class="glbl">' + ui.sauna + "<small>" + ui.squarePin + '</small></span>' +
+          SA.map((t) => '<button class="chip' + (shownSa.has(t.key) ? " on" : "") + '" data-sa="' + t.key + '">' + (t.key === "あり" ? '<i class="sq">S</i>' : '<i class="dot" style="background:var(--mut)"></i>') + ui.sa[t.key] + "<b>" + cnt((r) => r.hasSauna === t.key) + "</b></button>").join("") +
           "</span>";
       }
       chips.addEventListener("click", (e) => {
@@ -347,18 +377,18 @@
       });
 
       function matches(r, s) {
-        return [r.name, r.prefecture, r.address, r.sauna, r.kakenagashi].some((x) => String(x ?? "").toLowerCase().includes(s));
+        return [r.name, r.prefecture, PREF_EN[r.prefecture], r.address, r.sauna, r.kakenagashi].some((x) => String(x ?? "").toLowerCase().includes(s));
       }
 
       function popupHtml(r) {
         const t = clDef(r);
         return (
-          "<b>" + esc(r.name) + "</b><br>" +
-          (t.key === "unknown" ? '<span style="color:#555">○</span> 塩素: ' : '<span style="color:' + t.color + '">●</span> 塩素: ') + esc(r.chlorine) + "<br>" +
-          "サウナ: " + esc(r.hasSauna) + (r.sauna ? "（" + esc(r.sauna) + "）" : "") + "<br>" +
-          (r.price ? "料金: " + esc(r.price.slice(0, 60)) + "<br>" : "") +
-          (r.url ? '<a href="' + esc(r.url) + '" target="_blank" rel="noopener">サイト</a> · ' : "") +
-          '<a href="' + route(r) + '" target="_blank" rel="noopener">経路</a>'
+          "<b>" + jaSpan(r.name) + "</b><br>" +
+          (t.key === "unknown" ? '<span style="color:#555">○</span> ' : '<span style="color:' + t.color + '">●</span> ') + ui.chlorine + ": " + val(r.chlorine) + "<br>" +
+          ui.sauna + ": " + ui.sa[r.hasSauna] + (r.sauna ? (lang === "ja" ? "（" + val(r.sauna) + "）" : " (" + val(r.sauna) + ")") : "") + "<br>" +
+          row1(ui.price, r.price, 60) +
+          (r.url ? '<a href="' + esc(r.url) + '" target="_blank" rel="noopener">' + ui.site + '</a> · ' : "") +
+          '<a href="' + route(r) + '" target="_blank" rel="noopener">' + ui.route + '</a>'
         );
       }
 
@@ -366,9 +396,9 @@
         return (
           '<div class="actions">' +
             '<button data-detail="1">' + detailLabel + "</button>" +
-            (r.url ? '<a href="' + esc(r.url) + '" target="_blank" rel="noopener">サイト</a>' : "") +
-            (r.tel ? '<a href="tel:' + esc(r.tel.replace(/[^0-9+]/g, "")) + '">電話</a>' : "") +
-            '<a href="' + route(r) + '" target="_blank" rel="noopener">経路</a>' +
+            (r.url ? '<a href="' + esc(r.url) + '" target="_blank" rel="noopener">' + ui.site + '</a>' : "") +
+            (r.tel ? '<a href="tel:' + esc(r.tel.replace(/[^0-9+]/g, "")) + '">' + ui.tel + "</a>" : "") +
+            '<a href="' + route(r) + '" target="_blank" rel="noopener">' + ui.route + '</a>' +
           "</div>"
         );
       }
@@ -376,30 +406,28 @@
       function sheetHtml(r) {
         const t = clDef(r);
         return (
-          '<button class="x" data-close="1" aria-label="閉じる">×</button>' +
-          "<h3>" + esc(r.name) +
-            ' <span class="tag ' + t.key + '">塩素' + esc(r.chlorine) + "</span>" +
-            (sauna(r) ? ' <span class="tag sauna">サウナあり</span>' : "") +
-          "</h3>" +
+          '<button class="x" data-close="1" aria-label="' + ui.close + '">×</button>' +
+          headHtml(r) +
           '<div class="meta">' +
-            "<b>" + esc(r.prefecture) + "</b> · " + esc(r.address) + "<br>" +
-            "かけ流し: " + esc(r.kakenagashi) + "<br>" +
-            (r.sauna ? "サウナ: " + esc(r.sauna) + "<br>" : "") +
-            (r.price ? "料金: " + esc(r.price.slice(0, 60)) : "") +
+            "<b>" + esc(placeName(r.prefecture)) + "</b> · " + jaSpan(r.address) + "<br>" +
+            kakeHtml(r) +
+            row1(ui.sauna, r.sauna) +
+            (r.price ? ui.price + ": " + val(r.price, 60) : "") +
             yuHtml(r) + srcHtml(r) +
           "</div>" +
-          actionsHtml(r, "詳細を見る") +
+          actionsHtml(r, ui.more) +
           '<div class="more">' +
             '<div class="meta" style="margin-top:8px">' +
-              (r.mizuburo ? "水風呂: " + esc(r.mizuburo) + "<br>" : "") +
-              (r.hours ? "営業: " + esc(r.hours) + "<br>" : "") +
-              (r.price && r.price.length > 60 ? "料金: " + esc(r.price) : "") +
+              row1(ui.mizuburo, r.mizuburo) +
+              row1(ui.hours, r.hours) +
+              (r.price && r.price.length > 60 ? ui.price + ": " + val(r.price) : "") +
             "</div>" +
-            (r.caveats ? '<div class="caveat">' + esc(r.caveats).replace(/\n/g, "<br>") + "</div>" : "") +
+            caveatHtml(r) +
             '<div class="detail" style="display:block">' +
-              (r.closed ? "<h4>定休日</h4>" + esc(r.closed) : "") +
-              (r.evidence ? "<h4>根拠</h4>" + mdList(r.evidence) : "") +
-              (r.checkedAt ? "<h4>確認日</h4>" + esc(r.checkedAt) : "") +
+              (r.closed ? "<h4>" + ui.closed + "</h4>" + val(r.closed) : "") +
+              jaNotesHtml(r) +
+              (r.evidence ? "<h4>" + ui.evidence + "</h4>" + (lang === "ja" ? mdList(r.evidence) : '<div lang="ja">' + mdList(r.evidence) + "</div>") : "") +
+              (r.checkedAt ? "<h4>" + ui.checked + "</h4>" + esc(r.checkedAt) : "") +
             "</div>" +
           "</div>"
         );
@@ -435,7 +463,7 @@
           return;
         }
         if (pan) map.setView([r.lat, r.lng], Math.max(map.getZoom(), 11));
-        L.popup().setLatLng([r.lat, r.lng]).setContent(popupHtml(r)).openOn(map);
+        popup = L.popup().setLatLng([r.lat, r.lng]).setContent(popupHtml(r)).openOn(map);
         if (!pan) {
           const card = document.querySelector('.card[data-id="' + CSS.escape(id) + '"]');
           if (card) card.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -476,45 +504,43 @@
       function renderList() {
         renderChips();
         const inView = inBounds(hits);
-        tabs.querySelector('[data-view="list"]').textContent = "一覧 " + inView.length + " 件";
+        tabs.querySelector('[data-view="list"]').textContent = ui.tabListN(inView.length);
         if (mobile() && !document.body.classList.contains("list")) { lastKey = ""; return; }
-        const key = hits.length + ":" + inView.length + ":" + inView.slice(0, LIST_MAX).map((r) => r.id).join(",");
+        const key = lang + ":" + hits.length + ":" + inView.length + ":" + inView.slice(0, LIST_MAX).map((r) => r.id).join(",");
         if (key === lastKey) return;
         lastKey = key;
         if (!hits.length) {
-          side.innerHTML = '<div class="empty">' + (q.trim() ? "検索に合う施設がありません。" : "表示する区分を選んでください（塩素とサウナで1つ以上ずつ）。") + "</div>";
+          side.innerHTML = '<div class="empty">' + (q.trim() ? ui.noHit : ui.noFilter) + "</div>";
           return;
         }
         if (!inView.length) {
-          side.innerHTML = '<div class="empty">この範囲には該当する温泉がありません。地図を縮小するか動かしてください（全体で ' + hits.length + " 件）。</div>";
+          side.innerHTML = '<div class="empty">' + ui.noneInView(hits.length) + "</div>";
           return;
         }
-        const more = inView.length > LIST_MAX ? '<div class="empty">ほかに ' + (inView.length - LIST_MAX) + " 件あります。地図を拡大すると残りも出ます。</div>" : "";
-        side.innerHTML = '<div class="count">地図の範囲に ' + inView.length + " 件（全体 " + hits.length + " 件。サウナあり→なし、塩素なし→不明→ありの順" + (more ? "。上位 " + LIST_MAX + " 件を表示" : "") + "）</div>" + inView.slice(0, LIST_MAX).map((r) => {
+        const more = inView.length > LIST_MAX ? '<div class="empty">' + ui.rest(inView.length - LIST_MAX) + "</div>" : "";
+        side.innerHTML = '<div class="count">' + ui.listCount(inView.length, hits.length, more ? LIST_MAX : 0) + "</div>" + inView.slice(0, LIST_MAX).map((r) => {
           const t = clDef(r);
           return (
             '<div class="card ' + t.key + (r.id === selected ? " on" : "") + (opened.has(r.id) ? " open" : "") + '" data-id="' + esc(r.id) + '">' +
-              "<h3>" + esc(r.name) +
-                ' <span class="tag ' + t.key + '">塩素' + esc(r.chlorine) + "</span>" +
-                (sauna(r) ? ' <span class="tag sauna">サウナあり</span>' : "") +
-              "</h3>" +
+              headHtml(r) +
               '<div class="meta">' +
-                "<b>" + esc(r.prefecture) + "</b> · " + esc(r.address) + "<br>" +
-                "かけ流し: " + esc(r.kakenagashi) + "<br>" +
-                (r.sauna ? "サウナ: " + esc(r.sauna) + "<br>" : "") +
-                (r.mizuburo ? "水風呂: " + esc(r.mizuburo) + "<br>" : "") +
-                (r.hours ? "営業: " + esc(r.hours.slice(0, 60)) + "<br>" : "") +
-                (r.price ? "料金: " + esc(r.price.slice(0, 80)) : "") +
+                "<b>" + esc(placeName(r.prefecture)) + "</b> · " + jaSpan(r.address) + "<br>" +
+                kakeHtml(r) +
+                row1(ui.sauna, r.sauna) +
+                row1(ui.mizuburo, r.mizuburo) +
+                row1(ui.hours, r.hours, 60) +
+                (r.price ? ui.price + ": " + val(r.price, 80) : "") +
                 yuHtml(r) + srcHtml(r) +
               "</div>" +
-              (r.caveats ? '<div class="caveat">' + esc(r.caveats).replace(/\n/g, "<br>") + "</div>" : "") +
+              caveatHtml(r) +
               '<div class="detail">' +
-                (r.closed ? "<h4>定休日</h4>" + esc(r.closed) : "") +
-                (r.price && r.price.length > 80 ? "<h4>料金</h4>" + esc(r.price) : "") +
-                (r.evidence ? "<h4>根拠</h4>" + mdList(r.evidence) : "") +
-                (r.checkedAt ? "<h4>確認日</h4>" + esc(r.checkedAt) : "") +
+                (r.closed ? "<h4>" + ui.closed + "</h4>" + val(r.closed) : "") +
+                (r.price && r.price.length > 80 ? "<h4>" + ui.price + "</h4>" + val(r.price) : "") +
+                jaNotesHtml(r) +
+              (r.evidence ? "<h4>" + ui.evidence + "</h4>" + (lang === "ja" ? mdList(r.evidence) : '<div lang="ja">' + mdList(r.evidence) + "</div>") : "") +
+                (r.checkedAt ? "<h4>" + ui.checked + "</h4>" + esc(r.checkedAt) : "") +
               "</div>" +
-              actionsHtml(r, "根拠・詳細") +
+              actionsHtml(r, ui.cardMore) +
             "</div>"
           );
         }).join("") + more;
@@ -540,7 +566,7 @@
         if (e.target.closest("[data-close]")) { closeSheet(); return; }
         const b = e.target.closest("[data-detail]");
         if (!b) return;
-        b.textContent = sheet.classList.toggle("open") ? "概要に戻す" : "詳細を見る";
+        b.textContent = sheet.classList.toggle("open") ? ui.less : ui.more;
         sheet.scrollTop = 0;
       });
       map.on("click", closeSheet);
@@ -554,10 +580,18 @@
         if (rs.length) map.fitBounds(rs.map((r) => [r.lat, r.lng]), { padding: [30, 30], maxZoom: 10 });
       }
       // 地図を動かしたあとの共通処理（右下ボタンの表示・URL・スマホは地図タブへ）
-      function afterGo(label, param, value, push) {
-        picker.hidden = true;
+      let areaName = null; // いま見ている地方・県（日本語名。全国は "全国"）
+      function renderAreaCtl() {
         const ctl = document.getElementById("areactl");
-        if (ctl) ctl.innerHTML = "📍 " + esc(label) + ' <span>地方を選ぶ</span>';
+        if (!ctl) return;
+        ctl.innerHTML = areaName
+          ? "📍 " + esc(areaName === "全国" ? ui.japan : placeName(areaName)) + " <span>" + ui.chooseRegion + "</span>"
+          : "📍 " + ui.chooseRegion;
+      }
+      function afterGo(name, param, value, push) {
+        picker.hidden = true;
+        areaName = name;
+        renderAreaCtl();
         if (push) {
           const u = new URL(location.href);
           u.searchParams.delete("area");
@@ -580,23 +614,26 @@
       }
       const countIn = (prefs) => records.filter((r) => prefs.includes(r.prefecture)).length;
       // 1段目: 地方を選ぶ
+      let pickRegion = null; // 2段目を出しているときの地方
       function showRegions() {
-        document.getElementById("picktitle").textContent = "どのあたりの温泉を見ますか？";
+        pickRegion = null;
+        document.getElementById("picktitle").textContent = ui.pickTitle;
         pickgrid.innerHTML =
           PICK_ORDER.map((k) => REGIONS.find((g) => g.key === k)).map((g) =>
-            '<button data-region="' + g.key + '">' + g.label + "<small>" + countIn(g.prefs) + " 件</small></button>").join("") +
-          '<button class="all" data-area="all">全国を見る<small>' + records.length + " 件</small></button>";
+            '<button data-region="' + g.key + '">' + placeName(g.label) + "<small>" + ui.count(countIn(g.prefs)) + "</small></button>").join("") +
+          '<button class="all" data-area="all">' + ui.allJapan + "<small>" + ui.count(records.length) + "</small></button>";
       }
       // 2段目: その地方の県を選ぶ（いちばん上は地方全体）
       function showPrefs(g) {
-        document.getElementById("picktitle").textContent = g.label + "のどこを見ますか？";
+        pickRegion = g;
+        document.getElementById("picktitle").textContent = ui.pickPref(placeName(g.label));
         pickgrid.innerHTML =
-          '<button class="all wide" data-area="' + g.key + '">' + g.label + "全体を見る<small>" + countIn(g.prefs) + " 件</small></button>" +
+          '<button class="all wide" data-area="' + g.key + '">' + ui.wholeRegion(placeName(g.label)) + "<small>" + ui.count(countIn(g.prefs)) + "</small></button>" +
           g.prefs.map((p) => {
             const n = countIn([p]);
-            return '<button data-pref="' + p + '"' + (n ? "" : " disabled") + ">" + p + "<small>" + n + " 件</small></button>";
+            return '<button data-pref="' + p + '"' + (n ? "" : " disabled") + ">" + placeName(p) + "<small>" + ui.count(n) + "</small></button>";
           }).join("") +
-          '<button class="all back" data-back="1">← 地方の選択に戻る</button>';
+          '<button class="all back" data-back="1">' + ui.backToRegions + "</button>";
       }
       pickgrid.addEventListener("click", (e) => {
         const b = e.target.closest("button");
@@ -617,7 +654,7 @@
         onAdd() {
           const b = L.DomUtil.create("button", "areactl");
           b.id = "areactl";
-          b.textContent = "📍 地方を選ぶ";
+          b.textContent = "📍 " + ui.chooseRegion;
           L.DomEvent.disableClickPropagation(b);
           b.addEventListener("click", () => { showRegions(); picker.hidden = false; });
           return b;
@@ -625,11 +662,49 @@
       });
       new AreaControl().addTo(map);
 
+      // 言語の切り替え。地図の位置・選んだ施設・開いた詳細・検索はそのまま残す
+      let updatedOn = "";
+      function applyLang() {
+        ui = UI[lang];
+        document.documentElement.lang = lang;
+        document.title = ui.title;
+        document.querySelector('meta[name="description"]').content = ui.desc;
+        document.querySelectorAll("[data-t]").forEach((el) => { el.textContent = ui[el.dataset.t]; });
+        document.getElementById("brand").title = ui.brandTitle;
+        const search = document.getElementById("search");
+        search.placeholder = ui.search;
+        search.setAttribute("aria-label", ui.search);
+        document.querySelectorAll("#lang [data-lang]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === lang)));
+        document.getElementById("updated").textContent = updatedOn && ui.updated(updatedOn);
+        renderAreaCtl();
+        if (!records.length) return;
+        pickRegion ? showPrefs(pickRegion) : showRegions();
+        renderList();
+        const r = records.find((x) => x.id === selected);
+        if (r && popup && popup.isOpen()) popup.setContent(popupHtml(r));
+        if (r && sheet.classList.contains("show")) {
+          sheet.innerHTML = sheetHtml(r);
+          if (sheet.classList.contains("open")) sheet.querySelector("[data-detail]").textContent = ui.less;
+        }
+      }
+      document.getElementById("lang").addEventListener("click", (e) => {
+        const b = e.target.closest("[data-lang]");
+        if (!b || b.dataset.lang === lang) return;
+        lang = b.dataset.lang;
+        try { localStorage.setItem("lang", lang); } catch { /* 保存できない設定のブラウザでは、この画面の間だけ切り替わる */ }
+        const u = new URL(location.href);
+        lang === "ja" ? u.searchParams.delete("lang") : u.searchParams.set("lang", lang);
+        history.replaceState(null, "", u);
+        applyLang();
+      });
+      applyLang();
+
       fetch("data.json")
-        .then((res) => { if (!res.ok) throw new Error("読み込み失敗 (" + res.status + ")"); return res.json(); })
+        .then((res) => { if (!res.ok) throw new Error(ui.loadError(res.status)); return res.json(); })
         .then((data) => {
           records = data.items.filter((r) => typeof r.lat === "number" && typeof r.lng === "number");
-          document.getElementById("updated").textContent = "（データ更新 " + data.updated + "）";
+          updatedOn = data.updated;
+          document.getElementById("updated").textContent = ui.updated(updatedOn);
           showRegions();
           if (startPref) goPref(startPref, false);
           else if (startArea) goArea(startArea.key, false);
