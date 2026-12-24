@@ -308,14 +308,24 @@
       const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
       const placeName = (p) => (lang === "en" && PREF_EN[p]) || p;
       const jaSpan = (s) => (lang === "ja" ? esc(s) : '<span lang="ja">' + esc(s) + "</span>");
-      // data.json の値を画面の言語で出す。max は日本語での長さの上限（英語は伸びるので倍まで）
+      // 施設の説明の英訳 { 日本語の原文: 英語 }。英語の画面のときだけ読む。原文が変わった値は引けなくなり、日本語に戻る
+      let enTexts = null;
+      const toEn = (s) => (enTexts && Object.hasOwn(enTexts, s) ? enTexts[s] : trData(s));
+      function loadEnTexts() {
+        if (lang !== "en" || enTexts) return;
+        fetch("data-en.json")
+          .then((res) => { if (!res.ok) throw new Error(res.status); return res.json(); })
+          .then((d) => { enTexts = d; lastKey = ""; if (lang === "en") applyLang(); })
+          .catch((err) => console.warn("data-en.json を読めないため、訳していない説明は日本語で出します", err));
+      }
+      // data.json の値を画面の言語で出す。max は日本語での長さの上限（英語は伸びるので3倍まで）
       const val = (s, max = Infinity) => {
-        const en = lang === "en" ? trData(s) : null;
-        return en ? esc(en.slice(0, max * 2)) : jaSpan(String(s).slice(0, max));
+        const en = lang === "en" ? toEn(s) : null;
+        return en ? esc(en.length > max * 3 ? en.slice(0, max * 3) + "…" : en) : jaSpan(String(s).slice(0, max));
       };
       const row1 = (label, v, max) => (v ? label + ": " + val(v, max) + "<br>" : "");
       // 英訳できない長い文は、カードには出さず詳細に原文で置く
-      const hidesJa = (s) => lang === "en" && Boolean(s) && !trData(s);
+      const hidesJa = (s) => lang === "en" && Boolean(s) && !toEn(s);
       const br = (html) => html.replace(/\n/g, "<br>");
       const caveatHtml = (r) => (r.caveats ? '<div class="caveat">' + (hidesJa(r.caveats) ? esc(ui.jaHint) : br(val(r.caveats))) + "</div>" : "");
       const jaNotesHtml = (r) => {
@@ -696,8 +706,10 @@
         lang === "ja" ? u.searchParams.delete("lang") : u.searchParams.set("lang", lang);
         history.replaceState(null, "", u);
         applyLang();
+        loadEnTexts();
       });
       applyLang();
+      loadEnTexts();
 
       fetch("data.json")
         .then((res) => { if (!res.ok) throw new Error(ui.loadError(res.status)); return res.json(); })

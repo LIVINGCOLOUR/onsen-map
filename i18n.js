@@ -1,6 +1,6 @@
 // 日本語 / English の切り替え。画面の文言（UI）と、data.json の値の英訳（trData）を持つ。
-// data.json は日本語のまま。決まった言い回しだけを辞書で英語にし、
-// 一部でも訳せない言葉が残る文は、混ぜずに原文の日本語で出す（もっともらしい誤訳を避けるため）。
+// data.json は日本語のまま。決まった言い回しは、ここの辞書で英語にする。
+// 辞書で訳しきれない文は data-en.json（AI による英訳。原文がキー）を引き、そこにもなければ原文の日本語で出す。
 
 const UI = {
   ja: {
@@ -45,7 +45,7 @@ const UI = {
     tagline: "Day-use hot springs in Japan with free-flowing spring water, checked for chlorine",
     ruleShort: "Pin color = chlorine, square pin = has a sauna. Added water or heating is allowed.",
     ruleSummary: "Criteria",
-    ruleMore: "“Kakenagashi” means spring water flows through the bath and is not reused. Places with even one recirculated, filtered bath are not listed (places that add water or heat the water are). For chlorine, “none (official)” is based on the official site, a notice in the bathroom or Jun-Onsen Association certification; “none (reviews)” is based on reviews or blogs; “unknown” means we found no evidence or the evidence conflicts. “Chlorine” means chlorine or another disinfectant is added to the bath water. Disinfecting an empty bath during cleaning does not count. Each place has links to the evidence and the date it was checked. This is our own classification, not an official certification, and it does not guarantee health benefits or safety. Details are as of the date checked and may have changed, so please check with the facility before you go. Names, addresses and evidence are in Japanese; details we could not translate reliably are also left in Japanese.",
+    ruleMore: "“Kakenagashi” means spring water flows through the bath and is not reused. Places with even one recirculated, filtered bath are not listed (places that add water or heat the water are). For chlorine, “none (official)” is based on the official site, a notice in the bathroom or Jun-Onsen Association certification; “none (reviews)” is based on reviews or blogs; “unknown” means we found no evidence or the evidence conflicts. “Chlorine” means chlorine or another disinfectant is added to the bath water. Disinfecting an empty bath during cleaning does not count. Each place has links to the evidence and the date it was checked. This is our own classification, not an official certification, and it does not guarantee health benefits or safety. Details are as of the date checked and may have changed, so please check with the facility before you go. Descriptions are translated from Japanese by AI and may contain mistakes. Names, addresses and evidence are in Japanese.",
     updated: (d) => " (Data updated " + d + ")",
     search: "Search prefecture",
     tabMap: "Map", tabList: "List", tabListN: (n) => "List (" + n + ")",
